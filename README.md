@@ -43,6 +43,14 @@ pip install qwen-asr
 
 Skip this step if you don't plan to use Qwen — the import is lazy, so the backend still starts fine without it.
 
+**Qwen3-ASR — known unverified risks:**
+
+1. **MPS + float16 compatibility** — Qwen's official example uses `cuda:0` + `bfloat16`. Our integration passes `device_map="mps"` + `dtype=torch.float16` to stay consistent with the Cohere path. If `Qwen3ASRModel` doesn't support MPS or float16, loading will fail — check the stack trace and adjust `dtype` / `device_map` in `backend/transcriber.py`.
+2. **`transcribe(audio=np.ndarray)`** — the model card only demonstrates URL / file path inputs. We assume numpy array also works (streaming mode is mentioned but not shown). If `.transcribe()` raises at first call, the fallback is to write each chunk to a tempfile `.wav` and pass the path instead.
+3. **`results[0].text` shape** — we access the attribute via `getattr(results[0], "text", "")` as a safety net. If the real return shape differs (list of dicts, nested structure, etc.), transcript text will come out empty and need adjusting.
+
+If you hit any of these, the Cohere model is a fully-working default fallback.
+
 Models download on first `start recording` and are cached under `~/.cache/huggingface/hub`. Subsequent launches load instantly.
 
 ---
