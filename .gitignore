@@ -1,0 +1,38 @@
+# Python
+backend/venv/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/*.pyc
+backend/.pytest_cache/
+
+# Model weights (too large for git, downloaded at runtime)
+backend/models/
+*.bin
+*.safetensors
+
+# Node
+node_modules/
+dist/
+dist-electron/
+build/
+*.log
+
+# Electron build artifacts
+out/
+release/
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.swo
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Transcripts (user data)
+transcripts/
+*.transcript.txt
