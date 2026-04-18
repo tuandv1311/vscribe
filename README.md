@@ -28,12 +28,20 @@ Listed in priority order as they appear in the UI:
 | Model | Size | Notes |
 |-------|------|-------|
 | **`CohereLabs/cohere-transcribe-03-2026`** (default) | ~4.1 GB | SOTA 2026 · #1 Open ASR Leaderboard · 14 languages incl. Vietnamese |
-| `vinai/PhoWhisper-small` | ~1 GB | Vietnamese-tuned · fastest |
+| `Qwen/Qwen3-ASR-1.7B` | ~4.2 GB | 30 languages incl. Vietnamese · needs extra `pip install qwen-asr` |
 | `vinai/PhoWhisper-medium` | ~3 GB | Vietnamese-tuned · balanced |
-| `vinai/PhoWhisper-large` | ~6 GB | Vietnamese-tuned · highest accuracy for pure Vietnamese |
 | `openai/whisper-large-v3` | ~3 GB | Multilingual · best for code-switched Anh-Việt |
 
 Cohere Transcribe is gated on Hugging Face. Accept the terms on the model page and authenticate with `huggingface-cli login` once before first use.
+
+Qwen3-ASR ships its own Python package instead of plugging into `transformers.pipeline`. Before selecting it in the UI, install the extra dependency **in the backend venv**:
+
+```bash
+source backend/venv/bin/activate
+pip install qwen-asr
+```
+
+Skip this step if you don't plan to use Qwen — the import is lazy, so the backend still starts fine without it.
 
 Models download on first `start recording` and are cached under `~/.cache/huggingface/hub`. Subsequent launches load instantly.
 

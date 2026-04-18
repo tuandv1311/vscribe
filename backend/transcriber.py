@@ -30,12 +30,20 @@ SAMPLE_RATE = 16_000
 # tells us the real file size. Refined once real sizes are detected.
 EXPECTED_SIZES: dict[str, int] = {
     "CohereLabs/cohere-transcribe-03-2026": 4_130 * 1024 * 1024,
+    "Qwen/Qwen3-ASR-1.7B": 4_200 * 1024 * 1024,
     "vinai/PhoWhisper-tiny": 151 * 1024 * 1024,
     "vinai/PhoWhisper-base": 290 * 1024 * 1024,
-    "vinai/PhoWhisper-small": 967 * 1024 * 1024,
     "vinai/PhoWhisper-medium": 3_060 * 1024 * 1024,
-    "vinai/PhoWhisper-large": 6_170 * 1024 * 1024,
     "openai/whisper-large-v3": 3_090 * 1024 * 1024,
+}
+
+# ISO 639-1 → Qwen's full-name convention. Qwen's `transcribe()` rejects "vi".
+QWEN_LANGUAGE_NAMES = {
+    "vi": "Vietnamese",
+    "en": "English",
+    "zh": "Chinese",
+    "ja": "Japanese",
+    "ko": "Korean",
 }
 
 
@@ -80,6 +88,10 @@ def _is_cohere(model_name: str) -> bool:
     return "coherelabs" in model_name.lower() or "cohere-transcribe" in model_name.lower()
 
 
+def _is_qwen(model_name: str) -> bool:
+    return "qwen" in model_name.lower() and "asr" in model_name.lower()
+
+
 ProgressCallback = Callable[[dict], None]
 
 
@@ -88,18 +100,22 @@ class Transcriber:
         self.model_name = model_name
         self.device = device or self._pick_device()
         self.is_cohere = _is_cohere(model_name)
+        self.is_qwen = _is_qwen(model_name)
 
         # Whisper-style (pipeline-based)
         self.pipe = None
         # Cohere-style (processor + model)
         self.processor = None
         self.model = None
+        # Qwen-style (custom qwen_asr package, single Qwen3ASRModel object)
+        self.qwen_model = None
 
+        kind = "cohere" if self.is_cohere else "qwen" if self.is_qwen else "whisper"
         logger.info(
             "Transcriber init model=%s device=%s kind=%s",
             model_name,
             self.device,
-            "cohere" if self.is_cohere else "whisper",
+            kind,
         )
 
     @staticmethod
@@ -172,6 +188,22 @@ class Transcriber:
                     dtype=dtype,
                 ).to(self.device)
                 self.model.eval()
+            elif self.is_qwen:
+                # Lazy import — package is optional; only loaded when the user
+                # actually picks a Qwen model.
+                try:
+                    from qwen_asr import Qwen3ASRModel
+                except ImportError as e:
+                    raise RuntimeError(
+                        "qwen-asr package not installed. Run `pip install qwen-asr` "
+                        "in the backend venv and restart."
+                    ) from e
+                self.qwen_model = Qwen3ASRModel.from_pretrained(
+                    self.model_name,
+                    dtype=dtype,
+                    device_map=self.device,
+                    max_new_tokens=256,
+                )
             else:
                 self.pipe = pipeline(
                     task="automatic-speech-recognition",
@@ -216,6 +248,16 @@ class Transcriber:
             with torch.inference_mode():
                 outputs = self.model.generate(**inputs, max_new_tokens=256)
             text = self.processor.decode(outputs[0], skip_special_tokens=True)
+            return text.strip()
+
+        if self.is_qwen:
+            if self.qwen_model is None:
+                raise RuntimeError("Qwen model not loaded — call load() first")
+            qwen_lang = QWEN_LANGUAGE_NAMES.get(language)  # None → auto-detect
+            results = self.qwen_model.transcribe(audio=audio, language=qwen_lang)
+            if not results:
+                return ""
+            text = getattr(results[0], "text", "") or ""
             return text.strip()
 
         if self.pipe is None:

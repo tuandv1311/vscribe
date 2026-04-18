@@ -21,19 +21,14 @@ const MODELS: SelectOption<string>[] = [
     hint: '~4.1 GB · SOTA 2026 · #1 Open ASR Leaderboard',
   },
   {
-    value: 'vinai/PhoWhisper-small',
-    label: 'PhoWhisper · small',
-    hint: '~1 GB · nhanh, realtime mượt',
+    value: 'Qwen/Qwen3-ASR-1.7B',
+    label: 'Qwen3 · ASR 1.7B',
+    hint: '~4.2 GB · 30 ngôn ngữ · cần `pip install qwen-asr`',
   },
   {
     value: 'vinai/PhoWhisper-medium',
     label: 'PhoWhisper · medium',
     hint: '~3 GB · cân bằng',
-  },
-  {
-    value: 'vinai/PhoWhisper-large',
-    label: 'PhoWhisper · large',
-    hint: '~6 GB · tiếng Việt thuần, chính xác',
   },
   {
     value: 'openai/whisper-large-v3',
