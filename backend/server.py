@@ -45,18 +45,10 @@ class GateState:
 
 GATE_STATE = GateState()
 
-# Minimum transcript length — shorter is almost always a hallucination.
-MIN_TEXT_LENGTH = 2
-
-# Known Cohere/Whisper hallucinations on silence/ambient.
-# Compared case-insensitively after .strip() and removal of punctuation.
-HALLUCINATION_PHRASES = {
-    "a", "à", "á", "ạ", "ả", "ã",
-    "ừ", "ứ", "ứa", "ư", "ử",
-    "ê", "ế", "ễ",
-    "ơ", "ớ", "ở",
-    "ô", "ố", "ổ", "ỗ",
-    "m", "mm", "hmm", "uhm", "uh", "ah",
+# Known Cohere/Whisper *outro / greeting* hallucinations on silence.
+# These are full phrases the model invents from its YouTube training data —
+# almost never valid meeting speech, so we drop them unconditionally.
+MULTI_WORD_HALLUCINATIONS = {
     "ước mơ", "ước ước mơ",
     "xin chào", "xin chào và hẹn gặp lại",
     "cảm ơn", "cảm ơn các bạn đã xem",
@@ -66,6 +58,11 @@ HALLUCINATION_PHRASES = {
     "thank you",
     "subtitles by", "subs by",
 }
+
+# Short single-word utterances ("à", "ừ", "ờ") are *valid Vietnamese speech*
+# when someone is actually talking, but become hallucinations when the mic
+# hears only ambient noise. We gate them by RMS rather than dropping blindly.
+SHORT_UTTERANCE_RMS_GATE = 0.015
 
 
 def _audio_rms(audio: np.ndarray) -> float:
@@ -77,14 +74,26 @@ def _normalize(text: str) -> str:
     return "".join(c for c in text.strip().lower() if c.isalnum() or c.isspace()).strip()
 
 
-def _is_hallucination(text: str, last_text: str) -> bool:
+def _is_likely_hallucination(text: str, rms: float, last_text: str) -> bool:
     t = _normalize(text)
-    if len(t) < MIN_TEXT_LENGTH:
+    if not t:
         return True
-    if t in HALLUCINATION_PHRASES:
+
+    words = t.split()
+
+    # Short single-word utterance + low RMS = model bịa từ silence.
+    # Above the gate we trust it (real "à", "ừ", "ờ" from actual speech).
+    if len(words) == 1 and len(t) <= 3 and rms < SHORT_UTTERANCE_RMS_GATE:
         return True
+
+    # Canned outros/greetings — always drop regardless of RMS.
+    if t in MULTI_WORD_HALLUCINATIONS:
+        return True
+
+    # Exact dedup against the previous emitted line.
     if t == _normalize(last_text):
         return True
+
     return False
 
 logging.basicConfig(
@@ -198,7 +207,7 @@ class Session:
                 )
                 if not text:
                     continue
-                if _is_hallucination(text, last_text):
+                if _is_likely_hallucination(text, rms, last_text):
                     logger.debug("skip hallucination: %r (rms=%.4f)", text, rms)
                     continue
 
